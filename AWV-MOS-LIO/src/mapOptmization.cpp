@@ -1170,17 +1170,19 @@ public:
 
     void publishOdometry()
     {
-        // Publish odometry for ROS (global)
+        // 发布全局里程计信息
         nav_msgs::Odometry laserOdometryROS;
-        laserOdometryROS.header.stamp = timeLaserInfoStamp;
-        laserOdometryROS.header.frame_id = odometryFrame;
-        laserOdometryROS.child_frame_id = "odom_mapping";
+        laserOdometryROS.header.stamp = timeLaserInfoStamp; // 时间戳
+        laserOdometryROS.header.frame_id = odometryFrame;   // 里程计坐标系
+        laserOdometryROS.child_frame_id = "odom_mapping";   // 子坐标系
+        // 设置位置和姿态
         laserOdometryROS.pose.pose.position.x = transformTobeMapped[3];
         laserOdometryROS.pose.pose.position.y = transformTobeMapped[4];
         laserOdometryROS.pose.pose.position.z = transformTobeMapped[5];
         laserOdometryROS.pose.pose.orientation = tf::createQuaternionMsgFromRollPitchYaw(transformTobeMapped[0], transformTobeMapped[1], transformTobeMapped[2]);
         pubLaserOdometryGlobal.publish(laserOdometryROS);
 
+        // 发布初始位姿信息
         nav_msgs::Odometry initial_pose_msg;
         initial_pose_msg.header.stamp = timeLaserInfoStamp;
         initial_pose_msg.header.frame_id = odometryFrame;
@@ -1191,15 +1193,18 @@ public:
         initial_pose_msg.pose.pose.orientation = tf::createQuaternionMsgFromRollPitchYaw(InitialPose[0], InitialPose[1], InitialPose[2]);
         pubLaserOdometryInitial.publish(initial_pose_msg);
 
-        // Publish odometry for ROS (incremental)
-        static bool lastIncreOdomPubFlag = false;
-        static nav_msgs::Odometry laserOdomIncremental; // incremental odometry msg
-        static Eigen::Affine3f increOdomAffine;         // incremental odometry in affine
+        // 发布增量里程计信息
+        static bool lastIncreOdomPubFlag = false;       // 上一次增量里程计发布标志
+        static nav_msgs::Odometry laserOdomIncremental; // 增量里程计消息
+        static Eigen::Affine3f increOdomAffine;         // 增量里程计仿射变换
+
+        // 第一次发布增量里程计
         if (lastIncreOdomPubFlag == false)
         {
             lastIncreOdomPubFlag = true;
             laserOdomIncremental = laserOdometryROS;
             increOdomAffine = trans2Affine3f(transformTobeMapped);
+            // 获取位置和姿态
             float x, y, z, roll, pitch, yaw;
             pcl::getTranslationAndEulerAngles(increOdomAffine, x, y, z, roll, pitch, yaw);
             transformincremental[0] = roll;
@@ -1212,6 +1217,7 @@ public:
         }
         else
         {
+            // 计算增量变换
             Eigen::Affine3f affineIncre = incrementalOdometryAffineFront.inverse() * incrementalOdometryAffineBack;
             increOdomAffine = increOdomAffine * affineIncre;
             float x, y, z, roll, pitch, yaw;
@@ -1223,28 +1229,33 @@ public:
             transformincremental[4] = y;
             transformincremental[5] = z;
             m_tf_scan_increase_to_map = increOdomAffine;
+
+            // IMU数据融合
             if (cloudInfo.imuAvailable == true)
             {
+                // IMU俯仰角小于1.4弧度时进行融合
                 if (std::abs(cloudInfo.imuPitchInit) < 1.4)
                 {
-                    double imuWeight = 0.1;
+                    double imuWeight = 0.1; // IMU权重
                     tf::Quaternion imuQuaternion;
                     tf::Quaternion transformQuaternion;
                     double rollMid, pitchMid, yawMid;
 
-                    // slerp roll
+                    // 使用slerp插值融合roll角
                     transformQuaternion.setRPY(roll, 0, 0);
                     imuQuaternion.setRPY(cloudInfo.imuRollInit, 0, 0);
                     tf::Matrix3x3(transformQuaternion.slerp(imuQuaternion, imuWeight)).getRPY(rollMid, pitchMid, yawMid);
                     roll = rollMid;
 
-                    // slerp pitch
+                    // 使用slerp插值融合pitch角
                     transformQuaternion.setRPY(0, pitch, 0);
                     imuQuaternion.setRPY(0, cloudInfo.imuPitchInit, 0);
                     tf::Matrix3x3(transformQuaternion.slerp(imuQuaternion, imuWeight)).getRPY(rollMid, pitchMid, yawMid);
                     pitch = pitchMid;
                 }
             }
+
+            // 发布增量里程计消息
             laserOdomIncremental.header.stamp = timeLaserInfoStamp;
             laserOdomIncremental.header.frame_id = odometryFrame;
             laserOdomIncremental.child_frame_id = "odom_mapping";
@@ -1252,6 +1263,8 @@ public:
             laserOdomIncremental.pose.pose.position.y = y;
             laserOdomIncremental.pose.pose.position.z = z;
             laserOdomIncremental.pose.pose.orientation = tf::createQuaternionMsgFromRollPitchYaw(roll, pitch, yaw);
+
+            // 设置协方差,用于表示退化状态
             if (isDegenerate)
                 laserOdomIncremental.pose.covariance[0] = 1;
             else

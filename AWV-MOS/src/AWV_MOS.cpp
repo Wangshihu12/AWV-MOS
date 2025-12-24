@@ -416,16 +416,28 @@ bool AWV_MOS::KeyframeSelection(const Eigen::Affine3f &i_tf_frame_to_map, const 
     return true;
 }
 
+// 这个函数用于判断是否需要选择当前帧作为关键帧
+// 输入参数:
+// i_tf_prev_frame_to_map: 前一帧到地图的变换矩阵
+// i_time_prev_scanframe: 前一帧的时间戳
+// i_tf_pres_frame_to_map: 当前帧到地图的变换矩阵  
+// i_time_pres_scanframe: 当前帧的时间戳
 bool AWV_MOS::KeyframeSelection(const Eigen::Affine3f &i_tf_prev_frame_to_map, const double &i_time_prev_scanframe, const Eigen::Affine3f &i_tf_pres_frame_to_map, const double &i_time_pres_scanframe)
 {
-
+    // 获取前一帧到地图的变换
     Eigen::Affine3f transStart = i_tf_prev_frame_to_map;
+    // 获取当前帧到地图的变换
     Eigen::Affine3f transFinal = i_tf_pres_frame_to_map;
+    // 计算两帧之间的相对变换
     Eigen::Affine3f transBetween = transStart.inverse() * transFinal;
+    // 从变换矩阵中提取平移和欧拉角
     float x, y, z, roll, pitch, yaw;
     pcl::getTranslationAndEulerAngles(transBetween, x, y, z, roll, pitch, yaw);
+    // 计算时间差
     double time_diff = i_time_pres_scanframe - i_time_prev_scanframe;
 
+    // 如果旋转角度小于阈值且平移距离小于阈值且时间差小于阈值
+    // 则不选择为关键帧,返回false
     if (abs(roll) < m_cfg_f_keyframe_rotation_threshold_rad &&
         abs(pitch) < m_cfg_f_keyframe_rotation_threshold_rad &&
         abs(yaw) < m_cfg_f_keyframe_rotation_threshold_rad &&
@@ -433,6 +445,7 @@ bool AWV_MOS::KeyframeSelection(const Eigen::Affine3f &i_tf_prev_frame_to_map, c
         time_diff < m_cfg_f_keyframe_time_threshold_s)
         return false;
 
+    // 否则选择为关键帧,返回true
     return true;
 }
 
